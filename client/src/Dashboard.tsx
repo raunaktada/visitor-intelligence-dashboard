@@ -789,8 +789,23 @@ export default function Dashboard() {
     return dedupedData[activeSheet] ?? [];
   }, [dedupedData, activeSheet, activeTab]);
 
-  // Company view: Sales Intel data only, sorted by sessions desc
+  // Source rule: a company with employee/contact details in the selected period is Artisan,
+  // a company with only its name and visit counts is Sales Intel
+  const artisanCompanyNames = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of individuals) {
+      if (!p.company.trim() || p.company === '—') continue;
+      if (selectedMonth === 'all' || artisanMonth(p.lastSeenAt) === selectedMonth) set.add(normalizeName(p.company));
+    }
+    if (selectedMonth === 'all') {
+      for (const list of Object.values(dedupedData)) for (const c of list) if (c.contacts.length) set.add(normalizeName(c.name));
+    }
+    return set;
+  }, [individuals, dedupedData, selectedMonth]);
+
+  // Company view: sorted by users, sessions, views
   const addTotals = useCallback((c: Company) => {
+    const source = artisanCompanyNames.has(normalizeName(c.name)) ? 'Artisan' : 'Sales Intel';
     const category = c.category || UNDER1B_CATEGORIES[c.name.toLowerCase()] || MFG_CATEGORIES[c.name.toLowerCase()] || CPG_CATEGORIES[c.name.toLowerCase()] || HEALTHCARE_CATEGORIES[c.name.toLowerCase()] || '';
     const industry = industryFor(c.name) || category;
     if (selectedMonth === 'all') {
@@ -798,11 +813,11 @@ export default function Dashboard() {
         (a, m) => ({ users: a.users + m.users, sessions: a.sessions + m.sessions, views: a.views + m.views }),
         { users: 0, sessions: 0, views: 0 }
       );
-      return { ...c, category, industry, source: c.source ?? 'Sales Intel', revenue: cleanRevenue(c.revenue), ...t };
+      return { ...c, category, industry, source, revenue: cleanRevenue(c.revenue), ...t };
     }
     const m = c.months[selectedMonth] ?? { users: 0, sessions: 0, views: 0 };
-    return { ...c, category, industry, source: c.source ?? 'Sales Intel', revenue: cleanRevenue(c.revenue), ...m };
-  }, [selectedMonth]);
+    return { ...c, category, industry, source, revenue: cleanRevenue(c.revenue), ...m };
+  }, [selectedMonth, artisanCompanyNames]);
 
   const companiesWithTotals = useMemo(() => {
     let base: Company[];
