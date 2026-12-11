@@ -902,12 +902,22 @@ export default function Dashboard() {
 
   // Contacts view: SharePoint contacts + Artisan individuals, classified to active tab
   // Only includes companies that had activity in the selected month
-  const tabContacts = useMemo(() => {
+  const contactsForTab = (tabId: TabId) => {
+    // Same company list the tab itself shows (All = merged, others = their own sheet)
+    const sheetCos: Company[] = tabId === 'all'
+      ? (() => {
+          const seenCo = new Set<string>(); const out: Company[] = [];
+          for (const t of TABS.filter(x => x.id !== 'all')) for (const c of (dedupedData[t.sheet] ?? [])) {
+            const k = normalizeName(c.name); if (seenCo.has(k)) continue; seenCo.add(k); out.push(c);
+          }
+          return out;
+        })()
+      : (dedupedData[TABS.find(t => t.id === tabId)!.sheet] ?? []);
     // Build set of company names that were active in the selected month
     const activeCompanyNames = new Set<string>();
     // Build set of ALL companies in this tab (regardless of month activity)
     const tabCompanyNames = new Set<string>();
-    for (const c of sheetCompanies) {
+    for (const c of sheetCos) {
       tabCompanyNames.add(normalizeName(c.name));
       const active = selectedMonth === 'all'
         ? Object.keys(c.months).length > 0
@@ -938,7 +948,7 @@ export default function Dashboard() {
 
     // SharePoint contacts — only in All Time (no per-person visit dates available)
     if (selectedMonth === 'all') {
-      for (const c of sheetCompanies) {
+      for (const c of sheetCos) {
         for (const p of c.contacts) {
           const rawName = CONTACT_NAME_FIXES[contactNameKey(p.name)] ?? p.name;
           const rawTitle = CONTACT_TITLE_FIXES[p.title.toLowerCase()] ?? p.title;
@@ -975,7 +985,7 @@ export default function Dashboard() {
       }
       if (!extra(p.company).revenue) continue; // no revenue on record → not shown
       if (selectedMonth !== 'all' && artisanMonth(p.lastSeenAt) !== selectedMonth) continue;
-      if (activeTab !== 'all') {
+      if (tabId !== 'all') {
         const knownInThisTab = tabCompanyNames.has(normalizeName(p.company));
         const knownInAnyTab = allKnownCompanyNames.has(normalizeName(p.company));
         if (!knownInThisTab && knownInAnyTab) continue; // belongs to a different tab
@@ -996,7 +1006,9 @@ export default function Dashboard() {
     // Sort by company name so contacts from the same company are grouped together
     contacts.sort((a, b) => a.company.localeCompare(b.company));
     return contacts;
-  }, [sheetCompanies, allData, dedupedData, individuals, contactInfo, activeTab, selectedMonth]);
+  };
+
+  const tabContacts = useMemo(() => contactsForTab(activeTab), [sheetCompanies, allData, dedupedData, individuals, contactInfo, activeTab, selectedMonth]);
 
   const filteredContacts = useMemo(() => {
     if (!search) return tabContacts;
@@ -1087,35 +1099,22 @@ export default function Dashboard() {
       const wb = XLSX.utils.book_new();
       let total = 0;
       if (viewMode === 'contacts') {
+        // Same lists the screen shows for each tab (all filters applied)
         for (const tab of TABS) {
-          if (tab.id === 'all') continue;
-          // Recompute contacts for this tab
-          const tabSheetCompanies = (dedupedData[tab.sheet] ?? [])
-            .filter(c => tab.id === 'customers' || revenueInBillions(cleanRevenue(c.revenue)) >= 0.25);
-          const activeNames = new Set(tabSheetCompanies
-            .filter(c => selectedMonth === 'all' || (c.months[selectedMonth]?.users || c.months[selectedMonth]?.sessions))
-            .map(c => normalizeName(c.name)));
-          const seen = new Set<string>();
-          const rows: { Name: string; Title: string; Company: string; Industry: string; 'Revenue (Billions)': string; 'Visit Date': string; Email: string; LinkedIn: string }[] = [];
-          for (const c of tabSheetCompanies) {
-            for (const p of c.contacts) {
-              const rawName = CONTACT_NAME_FIXES[contactNameKey(p.name)] ?? p.name;
-              const rawTitle = CONTACT_TITLE_FIXES[p.title?.toLowerCase?.()] ?? p.title;
-              if (!isRelevantContact(rawTitle)) continue;
-              const key = contactNameKey(rawName);
-              if (seen.has(key)) continue;
-              seen.add(key);
-              rows.push({ Name: rawName, Title: rawTitle, Company: c.name, Industry: c.category || tab.label, 'Revenue (Billions)': cleanRevenue(c.revenue), 'Visit Date': '', Email: p.email, LinkedIn: p.linkedin });
-            }
-          }
-          if (!rows.length) continue;
+          const list = contactsForTab(tab.id);
+          if (!list.length) continue;
+          const rows = list.map(c => ({
+            'Name': c.name, 'Title': c.title, 'Company': c.company,
+            'Industry': c.industry, 'Revenue (Billions)': c.revenue, 'Visit Date': c.visitDate,
+            'Email': c.email, 'LinkedIn': c.linkedin,
+          }));
           const sheetName = tab.label.replace(/[:\\/?*[\]]/g, '-').substring(0, 31);
           XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), sheetName);
           total += rows.length;
         }
         if (!total) { showToast('No contacts to export'); return; }
         XLSX.writeFile(wb, `TADA_Contacts_${currentMonthLabel}_All.xlsx`);
-        showToast(`Exported ${total} contact${total === 1 ? '' : 's'} across all tabs`);
+        showToast(`Exported ${wb.SheetNames.length} sheet${wb.SheetNames.length === 1 ? '' : 's'} of contacts (one per tab)`);
       } else {
         for (const tab of TABS) {
           if (tab.id === 'all') continue;
