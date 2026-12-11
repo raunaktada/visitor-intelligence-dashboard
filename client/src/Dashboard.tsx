@@ -12,6 +12,7 @@ interface Company {
   name: string;
   revenue: string;
   category?: string;
+  source?: string;
   months: Record<string, MonthData>;
   contacts: Contact[];
 }
@@ -797,10 +798,10 @@ export default function Dashboard() {
         (a, m) => ({ users: a.users + m.users, sessions: a.sessions + m.sessions, views: a.views + m.views }),
         { users: 0, sessions: 0, views: 0 }
       );
-      return { ...c, category, industry, revenue: cleanRevenue(c.revenue), ...t };
+      return { ...c, category, industry, source: c.source ?? 'Sales Intel', revenue: cleanRevenue(c.revenue), ...t };
     }
     const m = c.months[selectedMonth] ?? { users: 0, sessions: 0, views: 0 };
-    return { ...c, category, industry, revenue: cleanRevenue(c.revenue), ...m };
+    return { ...c, category, industry, source: c.source ?? 'Sales Intel', revenue: cleanRevenue(c.revenue), ...m };
   }, [selectedMonth]);
 
   const companiesWithTotals = useMemo(() => {
@@ -871,6 +872,7 @@ export default function Dashboard() {
           months: { [selectedMonth]: { users, sessions: users, views } },
           contacts: [],
           category,
+          source: 'Artisan',
         }));
       }
     }
@@ -1075,7 +1077,7 @@ export default function Dashboard() {
     if (viewMode === 'contacts') {
       if (!filteredContacts.length) return;
       const rows = filteredContacts.map(c => ({
-        'Name': c.name, 'Title': c.title, 'Company': c.company,
+        'Name': c.name, 'Title': c.title, 'Company': c.company, 'Source': 'Artisan',
         'Industry': c.industry, 'Revenue (Billions)': c.revenue, 'Visit Date': c.visitDate,
         'Email': c.email, 'LinkedIn': c.linkedin,
       }));
@@ -1085,7 +1087,7 @@ export default function Dashboard() {
     } else {
       if (!filtered.length) return;
       const rows = filtered.map(c => ({
-        'Company Name': c.name, 'Industry': (c as any).industry, 'Revenue (Billions)': c.revenue,
+        'Company Name': c.name, 'Source': (c as any).source, 'Industry': (c as any).industry, 'Revenue (Billions)': c.revenue,
         Users: (c as any).users, Sessions: (c as any).sessions, Views: (c as any).views,
       }));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), currentTabLabel.substring(0, 31));
@@ -1104,7 +1106,7 @@ export default function Dashboard() {
           const list = contactsForTab(tab.id);
           if (!list.length) continue;
           const rows = list.map(c => ({
-            'Name': c.name, 'Title': c.title, 'Company': c.company,
+            'Name': c.name, 'Title': c.title, 'Company': c.company, 'Source': 'Artisan',
             'Industry': c.industry, 'Revenue (Billions)': c.revenue, 'Visit Date': c.visitDate,
             'Email': c.email, 'LinkedIn': c.linkedin,
           }));
@@ -1124,6 +1126,7 @@ export default function Dashboard() {
           if (!companies.length) continue;
           const rows = companies.map(c => ({
             'Company Name': c.name,
+            'Source': (c as any).source,
             'Industry': (c as any).industry,
             'Revenue (Billions)': c.revenue,
             Users: (c as any).users,
@@ -1145,7 +1148,7 @@ export default function Dashboard() {
   };
 
   const showCategory = activeTab === 'under1b' || activeTab === 'all';
-  const colSpan = showCategory ? 7 : 6;
+  const colSpan = showCategory ? 8 : 7;
 
   return (
     <div className="dashboard">
@@ -1204,17 +1207,18 @@ export default function Dashboard() {
           <table className="visitors-table">
             <thead>
               <tr>
-                <th>Name</th><th>Title</th><th>Company</th><th>Industry</th><th className="num-col">Revenue (B)</th><th>Visit Date</th><th>Email</th><th className="num-col">Page Views</th><th>LinkedIn</th>
+                <th>Name</th><th>Title</th><th>Company</th><th>Source</th><th>Industry</th><th className="num-col">Revenue (B)</th><th>Visit Date</th><th>Email</th><th className="num-col">Page Views</th><th>LinkedIn</th>
               </tr>
             </thead>
             <tbody>
               {filteredContacts.length === 0 ? (
-                <tr><td colSpan={9} className="empty-state">No contacts found</td></tr>
+                <tr><td colSpan={10} className="empty-state">No contacts found</td></tr>
               ) : filteredContacts.map((p, i) => (
                 <tr key={i}>
                   <td>{p.name}</td>
                   <td className="secondary-text">{p.title}</td>
                   <td>{p.company}</td>
+                  <td className="secondary-text">Artisan</td>
                   <td className="secondary-text">{p.industry}</td>
                   <td className="num-col">{p.revenue}</td>
                   <td className="secondary-text">{p.visitDate}</td>
@@ -1244,6 +1248,7 @@ export default function Dashboard() {
                   </div>
                 </th>
                 {showCategory && <th>Category</th>}
+                <th>Source</th>
                 <th>Industry</th>
                 <th className="num-col">
                   <div className="th-content">
@@ -1276,6 +1281,7 @@ export default function Dashboard() {
                   <td>{c.name}</td>
                   <td className="secondary-text">{c.revenue}</td>
                   {showCategory && <td className="secondary-text">{c.category}</td>}
+                  <td className="secondary-text">{(c as any).source}</td>
                   <td className="secondary-text">{(c as any).industry}</td>
                   <td className="num-col">{(c as any).users || 0}</td>
                   <td className="num-col">{(c as any).sessions || 0}</td>
