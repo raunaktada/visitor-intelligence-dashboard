@@ -573,7 +573,7 @@ const IRRELEVANT_TITLE_KW = [
   'cashier', 'clerk', 'driver', 'delivery', 'assembler', 'operator',
   'machine operator', 'laborer', 'forklift', 'housekeeper',
   'engineer', 'corporate audit', 'records examiner', 'on-site specialist',
-  'on site specialist', 'neurology account manager',
+  'on site specialist', 'onsite specialist', 'neurology account manager',
 ];
 
 function isRelevantContact(title: string): boolean {
